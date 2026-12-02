@@ -32,3 +32,4 @@ Machine-readable artifacts that an RFC defines (grammars, schemas) live in [`../
 | [0003](0003-gene-fitness-semantics.md) | `gene`, `fitness`, and selection semantics | 🌱 draft | Sprout → Branch |
 | [0004](0004-promotion-and-safety.md) | Promotion and safety model | 🌱 draft | Branch → Bloom |
 | [0005](0005-data-model.md) | Data model: arrays, frames, units, uncertainty | 🌱 draft | Root |
+| [0006](0006-live-swapping.md) | Live swapping and frozen builds | 🌱 draft | Branch → Bloom |

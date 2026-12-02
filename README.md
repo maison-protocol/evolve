@@ -28,13 +28,12 @@ Programs that mutate, experiment, learn from their mistakes, and heal themselves
 
 ## 📚 Table of contents
 
-| | | |
-|---|---|---|
-| 🎯 [Mission](#-mission) | 🌿 [Why Evolve?](#-why-evolve) | 🧘 [The Zen of Evolve](#-the-zen-of-evolve) |
-| ✨ [A first taste](#-a-first-taste) | 🧬 [Three heritages](#-three-heritages) | 🦠 [The evolutionary model](#-the-evolutionary-model) |
-| 🧠 [Evolve for AI](#-evolve-for-ai-models-apps-and-agent-systems) | 🛡️ [Safety guardrails](#️-safety-evolution-with-guardrails) | 🧪 [Use cases](#-use-cases) |
-| 🦀 [Architecture](#-architecture-built-on-rust-beta) | 🧰 [Toolchain](#-toolchain-sketch) | 🗺️ [Roadmap](#️-roadmap) |
-| ❓ [Open questions](#-open-questions) | 🤝 [Contributing](#-contributing) | 📄 [License](#-license) |
+| | | | |
+|---|---|---|---|
+| 🎯 [Mission](#-mission) | 🌿 [Why Evolve?](#-why-evolve) | 🧘 [The Zen of Evolve](#-the-zen-of-evolve) | ✨ [A first taste](#-a-first-taste) |
+| 🧬 [Three heritages](#-three-heritages) | 🦠 [The evolutionary model](#-the-evolutionary-model) | 🌳 [A compiled body that keeps growing](#-a-compiled-body-that-keeps-growing) | 🧠 [Evolve for AI](#-evolve-for-ai-models-apps-and-agent-systems) |
+| 🛡️ [Safety guardrails](#️-safety-evolution-with-guardrails) | 🧪 [Use cases](#-use-cases) | 🦀 [Architecture](#-architecture-built-on-rust-beta) | 🧰 [Toolchain](#-toolchain-sketch) |
+| 🗺️ [Roadmap](#️-roadmap) | ❓ [Open questions](#-open-questions) | 🤝 [Contributing](#-contributing) | 📄 [License](#-license) |
 
 ---
 
@@ -95,6 +94,8 @@ Rust made *ownership* a primitive. Julia made *dispatch and arrays* primitives. 
 </div>
 
 Because the loop lives in the language, Evolve can make it **🛡️ safe** (sandbox, capabilities, conserved code), **⚡ cheap** (JIT, parallel populations), and **🔍 auditable** (lineage for every change).
+
+And because the loop lives in the language, an Evolve program doesn't have to choose between being compiled and being alive. Like a tree or an animal, it has a stable body that is compiled ahead of time, and growth points that keep adapting to their environment while it runs. See [🌳 A compiled body that keeps growing](#-a-compiled-body-that-keeps-growing).
 
 ### 👥 Who it's for
 
@@ -263,6 +264,82 @@ population ranker = evolve(rank_results, size=16, generations=30, seed=42):
 best = ranker.fittest()
 best.promote(approve="human")
 ```
+
+---
+
+## 🌳 A compiled body that keeps growing
+
+A tree isn't rebuilt every spring. Its roots, trunk, and genome stay the same, yet within one season it grows new leaves, bends toward the light, and seals over a broken branch. An animal keeps the same skeleton for life, while its immune system learns to fight a new infection in days. Living things are **designed and adaptive at once**: a stable body built from a fixed plan, plus growth points that answer the environment quickly.
+
+Evolve aims for the same split. A program is **compiled** like a body: parsed, typed, checked, and turned into fast native code. Its genes stay **alive**: a new variant can be grown, tested, and swapped in while the program runs, without a rebuild or a restart.
+
+Most languages make you pick one side. Compiled languages are fast and predictable but frozen between releases. Interpreted ones are flexible but slower and harder to trust in production. Evolve keeps both and lets each part of a program declare which one it is.
+
+### 🧱 Three layers of a living program
+
+| Layer | In nature | In Evolve | Changes when | Runs as |
+|---|---|---|---|---|
+| 🔒 **Skeleton** | Body plan, spine, trunk | `@conserved` code, gene contracts (signatures), `protocol`s | Only when a person edits the source | Native code, hashed and checked before every promotion |
+| ⚙️ **Organs** | Heart, roots, bark | Ordinary `def`, `class`, and `module` | At the next build and deploy | Native code (LLVM AOT), or Cranelift JIT during development |
+| 🧬 **Growth points** | Buds, leaves, immune cells | `gene def`, `~` constants, `species` | While the program runs, through promotion | The incumbent is JIT-compiled and specialized; new variants run first in the WASM sandbox |
+
+```evo
+# shop.evo
+@conserved                                       # 🔒 skeleton: compiled once, never mutated
+def charge(card: Card, amount: Money) -> Receipt: ...
+
+def load_orders(path: str) -> DataFrame:         # organ: compiled ahead of time, changes at the next build
+    return read_parquet(path) |> filter(_.status == "paid")
+
+@heal(strategies=[mutate, ask_agent], approve="human")
+gene def parse_price(raw: str) -> Money:         # 🧬 growth point: new variants can grow in while it runs
+    tolerance = ~0.01 in 0.0..=0.05              # evolvable constant
+    return Money.parse(raw.strip(), currency="USD", tolerance=tolerance)
+```
+
+The body is most of the program. Growth points are few, small, and marked, so you can read a file and know exactly which parts may change at runtime and which never will.
+
+### ⏱️ Three clocks of adaptation
+
+Living things adapt on several timescales at once: a reflex in milliseconds, an immune response in days, a change to the species over generations. Evolve has the same three clocks.
+
+| Clock | In nature | In Evolve | Speed | Who decides |
+|---|---|---|---|---|
+| ⚡ **Reflex** | Pulling a hand away from heat | `attempt / learn`: handle the failure, record a Lesson, keep running | Within the call | The program, as written |
+| 🩹 **Adaptation** | An immune response; a branch growing toward light | `@heal` and `population`: grow variants in the sandbox, measure them, swap in the winner after its gate | Minutes to hours | The fitness runner proposes; the gate (a person by default) approves |
+| 🧬 **Evolution** | Inheritance across generations | The promoted variant is compiled into the next release build and kept in its lineage | Each release | People, through normal review and release |
+
+The faster the clock, the less it may change. A reflex never changes code. Adaptation changes only genes, only inside their contracts and capabilities, and only through a gate. The skeleton changes slowly, deliberately, and only by human hands.
+
+### 🌱 How a new variant grows into a running program
+
+```text
+ a call fails
+     │
+     ▼
+ 🍂 Lesson recorded ─▶ 📦 variants grow in the sandbox ─▶ 🎯 fitness, holdout, invariants, past Lessons
+                                                                   │
+                                                                   ▼
+ 🌳 next release build ◀─ live swap at the dispatch point ◀─ 🏆 candidate passes its gate
+    compiles it into
+    the native body
+```
+
+1. 🍂 A call fails. `attempt / learn` handles it and records a Lesson, so the program keeps running on its current body.
+2. 📦 `@heal` grows variants of the gene in the WASM sandbox. Variants are interpreted or JIT-compiled there, so trying one is cheap and needs no build.
+3. 🎯 Each variant is measured against fitness, the hidden holdout, every invariant, and every past Lesson ([RFC 0003](rfcs/0003-gene-fitness-semantics.md)).
+4. 🏆 The fittest variant becomes a candidate and waits at its promotion gate ([RFC 0004](rfcs/0004-promotion-and-safety.md)).
+5. 🔀 Once approved, the runtime points the gene's dispatch entry at the new method. The program doesn't restart, and the previous incumbent stays loaded so `evo revert` is instant.
+6. 🌳 At the next release build, the promoted variant is compiled ahead of time with the rest of the program. What the program learned becomes part of its body.
+
+Because a variant is just another **method** under multiple dispatch, a live swap is a change of route, not a change of the running machine code around it. The rest of the compiled body never notices.
+
+### 🧊 When a program should stop growing
+
+Some programs must not change while they run: hard real-time loops, certified devices, builds that must be bit-for-bit reproducible. For them, a **frozen build** compiles every gene at its incumbent and removes the swap points. Evolution still happens, but offline, in staging, and through the normal release process.
+
+> [!NOTE]
+> 🌱 This section describes the design target, not a working feature. Incumbents, selection, and gates are drafted in [RFC 0003](rfcs/0003-gene-fitness-semantics.md) and [RFC 0004](rfcs/0004-promotion-and-safety.md). Live swapping and frozen builds are drafted in [RFC 0006](rfcs/0006-live-swapping.md): call pinning, what happens to in-flight calls, JIT caches, and old state, probation with automatic revert, and `@frozen`.
 
 ---
 
@@ -456,7 +533,8 @@ evolve/
 
 ```bash
 evo run app.evo                 # ▶️  run (JIT)
-evo build --release               # 📦 native binary (AOT)
+evo build --release               # 📦 native binary (AOT), genes stay swappable
+evo build --release --frozen      # 🧊 native binary with every gene fixed at its incumbent
 evo repl                          # 💬 interactive, notebook-friendly
 evo test                          # ✅ tests + fitness checks + invariants
 
@@ -504,7 +582,7 @@ These are deliberately unresolved. They're the most interesting part. 🤔
 1. 🏷️ **Typing:** how gradual? Should `gene` functions require full type signatures so mutations have a contract?
 2. 🧠 **Memory model:** tracing GC, reference counting, or Rust-style ownership hidden behind Python-like syntax?
 3. 🔢 **Indexing:** 0-based (Python) or 1-based (Julia)? *(Leaning 0-based.)*
-4. 📍 **Where does evolution happen?** Only at dev time, in staging, or live in production with shadow traffic?
+4. 📍 **Where does evolution happen?** Only at dev time, in staging, or live in production with shadow traffic? And when a promoted variant is [swapped into a running program](#-a-compiled-body-that-keeps-growing), what happens to calls already in flight, JIT caches, and state the old variant created? *(Drafted in [RFC 0006](rfcs/0006-live-swapping.md).)*
 5. 🎯 **Fitness gaming:** how do we stop variants from overfitting the examples (Goodhart's law)? Hidden holdout sets? Adversarial examples generated from Lessons?
 6. 🎰 **Determinism:** can agentic (LLM) mutations be made reproducible enough for audits?
 7. 🪞 **Identity:** after 50 generations, is it still "the same" function? How should semver work for evolving code?

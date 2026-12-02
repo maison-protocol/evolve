@@ -67,7 +67,7 @@ The normative definition is [`spec/lesson.schema.json`](../spec/lesson.schema.js
 
 ### Lineage events
 
-The same store holds **lineage events**, one per state change of a variant (RFC 0003/0004): `proposed`, `evaluated`, `approved`, `promoted`, `reverted`, `extinct`, with `{gene, variant, parent_variants, source_hash, fitness, actor}`. Lessons point at variants and variants point back at the Lessons that motivated them.
+The same store holds **lineage events**, one per state change of a variant (RFC 0003/0004): `proposed`, `evaluated`, `approved`, `promoted`, `reverted`, `extinct`, with `{gene, variant, parent_variants, source_hash, fitness, actor}`. [RFC 0006](0006-live-swapping.md#lineage-events) adds the per-process events `swapped`, `swap_refused`, and `drained`. Lessons point at variants and variants point back at the Lessons that motivated them.
 
 ### Storage layout
 

@@ -6,9 +6,9 @@
 # construct is specified and the sample parses.
 
 README.md#7               population blocks (`population x = evolve(...):`) and `ndcg@10` names need an RFC
-README.md#8               `gene model`, `train ... on ... with`, `species(by=...)`, `@conserved` fields need an RFC (AI-model mission)
-README.md#9               `app` blocks, `gene prompt`, and `on <event>:` handlers need an RFC (AI-native apps mission)
-README.md#10              `agent`, `protocol`, `society` constructs need an RFC (agent-to-agent mission)
+README.md#9               `gene model`, `train ... on ... with`, `species(by=...)`, `@conserved` fields need an RFC (AI-model mission)
+README.md#10              `app` blocks, `gene prompt`, and `on <event>:` handlers need an RFC (AI-native apps mission)
+README.md#11              `agent`, `protocol`, `society` constructs need an RFC (agent-to-agent mission)
 docs/use-cases.md#1       `pipeline <name>:` blocks need an RFC
 docs/use-cases.md#4       `examples inputs => expected` pairs in fitness clauses need an RFC (RFC 0003)
 docs/use-cases.md#7       unit types in annotations (`derr: rad/s`) and `simulate ... with ...` need grammar (RFC 0005)
