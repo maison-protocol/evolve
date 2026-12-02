@@ -116,6 +116,7 @@ Track B  ───[ Parser + interpreter ]──[ Data-native core ]─┘
 - **Capabilities** (`@capabilities(none | fs | net | clock)`) enforced at the sandbox boundary
 - **Budgets** for generations, CPU, memory, wall time, and money/tokens
 - `@heal` in long-running services, with **shadow populations** that run variants on a slice of real traffic and discard their outputs
+- **Live swapping and frozen builds** ([RFC 0006](../rfcs/0006-live-swapping.md)): 🌱 runtime core prototyped in [`evo-runtime`](../crates/evo-runtime/) (snapshots, pinning, swap checks, draining, probation, frozen genomes); JIT caches and frozen codegen wait for the JIT
 - Lesson **PII redaction** on by default
 - 🌍 **World-interaction capabilities** for models and agents (tools, sensors, actuators), sandboxed and budgeted
 - 🛡️ Safety eval suites usable as hard `invariant`s (jailbreak, harmful-output, and robustness suites)

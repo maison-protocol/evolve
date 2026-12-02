@@ -512,7 +512,7 @@ evolve/
 │   ├── evo-hir         # name resolution, desugaring, gene/fitness lowering
 │   ├── evo-types       # gradual typing, multiple-dispatch resolution, units & uncertainty types
 │   ├── evo-codegen     # Cranelift JIT (dev/REPL) + LLVM AOT (release) + WASM (sandbox)
-│   ├── evo-runtime     # memory management, arrays, dispatch tables, attempt/learn
+│   ├── evo-runtime     # memory management, arrays, dispatch tables, attempt/learn, live swapping (RFC 0006)
 │   ├── evo-data        # Arrow-backed arrays & DataFrames (Polars / arrow-rs)
 │   ├── evo-search      # mutation operators, populations, selection, fitness runner
 │   ├── evo-sandbox     # wasmtime isolation, capabilities, budgets

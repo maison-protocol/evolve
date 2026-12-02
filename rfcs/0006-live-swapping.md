@@ -276,3 +276,16 @@ Can wait until implementation:
 - **Concurrency model test.** The snapshot publication and pin logic in `evo-runtime` is model-checked (for example with `loom`) for lost calls, use-after-unload, and torn snapshots.
 - **Frozen build.** The binary contains no swap points or variant loader (symbol and codegen checks); gene calls can be inlined; the embedded manifest matches the lineage; Lessons carry manifest variant ids; a live-routing `population` fails the build.
 - **EvoBench.** A long-running variant of case [0001-date-format-drift](../bench/cases/0001-date-format-drift) heals and picks up the healed variant without a restart, with no input lost or processed twice.
+
+## Implementation status
+
+A prototype of the runtime core lives in [`crates/evo-runtime`](../crates/evo-runtime/) (`evo_runtime::live`), written against this draft. Gene bodies are pluggable code values, so it runs without a compiler; the interpreter and JIT will supply them. It covers:
+
+- genome snapshots with epochs, atomic multi-gene publication, and call pinning per outermost gene call, inherited by spawned tasks;
+- draining with `drained` events, `max_draining`, and `retain_warm`;
+- all eleven swap checks, failing closed with a `swap_refused` event and a Lesson. The runtime recomputes the source hash, the contract hash, and the state footprint from the variant source (through `evo-syntax`) instead of trusting the record. Signatures are Ed25519 over the record's canonical JSON, a stopgap until unresolved question 1 is settled;
+- probation with automatic revert, invariant sampling afterwards, warm reverts, and parametric swaps without a compile;
+- a directory promotion source that is pulled, never pushed to;
+- `@frozen` genes, and a frozen genome type with direct calls, folded parameters, and no swap path.
+
+Its tests follow the test plan above, including a loom model check of snapshot publication and a test that fails when this RFC's check list and the code disagree. Not yet built, because the pieces they need don't exist: JIT specialization caches, frozen-build codegen (inlining, constant folding, symbol checks), an HTTPS source, `population` routing, the `evo promote` / `evo revert` commands, and the long-running EvoBench case. The default values still await measurement (unresolved question 9).
