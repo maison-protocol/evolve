@@ -1,0 +1,44 @@
+# RFC 0007: every row of the pattern table
+match subject:
+    case _: pass
+    case n: pass
+    case 0: pass
+    case -1: pass
+    case 2.5: pass
+    case "ok": pass
+    case r"\d+": pass
+    case b"raw": pass
+    case true: pass
+    case false: pass
+    case none: pass
+    case :stop: pass
+    case 0..10: pass
+    case 90..=100: pass
+    case -1.0..=1.0: pass
+    case ^limit: pass
+    case Color.red: pass
+    case http.status.OK: pass
+    case []: pass
+    case [a, b]: pass
+    case [head, *tail]: pass
+    case [*_, last]: pass
+    case (): pass
+    case (a,): pass
+    case (x, y): pass
+    case (first, *rest): pass
+    case {}: pass
+    case {"id": i}: pass
+    case {:kind: k, **rest}: pass
+    case {Color.red: c, ^key: v, 1: one}: pass
+    case {**everything}: pass
+    case Order(id=i, total=t): pass
+    case int() as n: pass
+    case 0 | 1: pass
+    case [] | none: pass
+    case [_, *_] as xs: pass
+    case (0 | 1): pass
+    case Message(kind=:task, body={"items": [first, *more]}): pass
+    case [
+        "multi",
+        "line",
+    ]: pass

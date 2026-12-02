@@ -1,0 +1,23 @@
+match x:
+    case f"{y}":
+        pass
+    case a + 1:
+        pass
+    case sql"select 1":
+        pass
+    case Point(1, 2):
+        pass
+    case f(x):
+        pass
+    case 0..n:
+        pass
+    case {name: v}:
+        pass
+
+# expect: 2:10: a pattern must be a constant; compare in a guard
+# expect: 4:12: a pattern must be a constant; compare in a guard
+# expect: 6:10: a pattern must be a constant; compare in a guard
+# expect: 8:16: name the fields: `Point(x=1, y=2)`
+# expect: 10:12: name the fields: `Point(x=1, y=2)`
+# expect: 12:13: a range pattern needs constant number bounds
+# expect: 14:11: a mapping key must be a literal, a dotted name, or `^name`

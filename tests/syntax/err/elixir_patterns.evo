@@ -1,0 +1,17 @@
+def total([head | tail]) -> int:
+    return head + total(tail)
+
+def fact(n) when n > 0:
+    return n
+
+match x:
+    case n when n > 0:
+        pass
+
+defp helper(x):
+    return x
+
+# expect: 1:12: Elixir spelling: write `[head, *tail]`
+# expect: 4:13: use `if` for a guard
+# expect: 8:12: use `if` for a guard
+# expect: 11:1: use `def`; a leading `_` makes a function private to its module

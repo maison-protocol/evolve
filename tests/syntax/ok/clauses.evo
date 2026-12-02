@@ -1,0 +1,37 @@
+# RFC 0007: clause functions, guards, and genes made of clauses
+def total([]) -> int:                 return 0
+def total([head, *tail]) -> int:      return head + total(tail)
+
+def fact(0) -> int:                   return 1
+def fact(n: int) if n > 0 -> int:     return n * fact(n - 1)
+
+@tailrec
+def sum_into([], acc: int) -> int:                return acc
+def sum_into([head, *tail], acc: int) -> int:     return sum_into(tail, acc + head)
+
+@tailrec
+def index_of(_, [], _) -> int:                    return -1
+def index_of(x, [^x, *_], i: int) -> int:         return i
+def index_of(x, [_, *rest], i: int) -> int:       return index_of(x, rest, i + 1)
+
+def area(Square(side=s)) -> float:    return s ^ 2
+def area(Circle(r=r)) -> float:       return π * r ^ 2
+
+def first_key({"id": i, **_rest}):    return i
+def swap((a, b)) -> tuple:            return (b, a)
+def keep([_, *_] as xs: list[int], *, limit: int = 10):
+    return xs[0:limit]
+def is_small(n: int) if n |> abs < 10:
+    return true
+def label(x) if (x if x else 0) > 1 -> str:
+    return "big"
+
+gene def parse_date(raw: str) if "/" in raw -> Date:    return Date.strptime(raw, "%d/%m/%Y")
+gene def parse_date(raw: str) -> Date:                  return Date.strptime(raw, "%Y-%m-%d")
+
+def serve(inbox: Inbox, state: State) -> State:
+    match inbox.next():
+        case Message(kind=:stop):
+            return state
+        case Message(kind=:task, body=body):
+            return serve(inbox, state.after(handle(body)))

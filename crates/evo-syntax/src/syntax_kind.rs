@@ -39,7 +39,7 @@ syntax_kinds! {
     ELSE_KW, FALSE_KW, FOR_KW, FROM_KW, IF_KW, IMPORT_KW, IN_KW, IS_KW, LEARN_KW, NONE_KW,
     NOT_KW, OR_KW, PASS_KW, RAISE_KW, REMEMBER_KW, RETURN_KW, TRUE_KW, WHILE_KW,
     // ---- soft keywords: lexed as IDENT, re-tagged by the parser where they act as keywords ----
-    GENE_KW, FITNESS_KW, MODULE_KW, SCHEMA_KW, WITH_KW,
+    GENE_KW, FITNESS_KW, MODULE_KW, SCHEMA_KW, WITH_KW, MATCH_KW, CASE_KW,
     // ---- nodes: file and statements ----
     SOURCE_FILE, ERROR, BLOCK,
     FN_DEF, GENE_DEF, PARAM_LIST, PARAM, RET_TYPE, DECORATOR,
@@ -56,6 +56,10 @@ syntax_kinds! {
     NAME_REF, LITERAL, STRING_MACRO, SYMBOL, PAREN_EXPR, TUPLE_EXPR, LIST_EXPR, DICT_EXPR,
     SET_EXPR, DICT_ENTRY, LIST_COMP, SET_COMP, DICT_COMP, GENERATOR_EXPR, COMP_FOR, COMP_IF,
     EVOLVABLE, UNIT_EXPR, UNIT_SUFFIX,
+    // ---- nodes: patterns, match, guards (RFC 0007) ----
+    MATCH_STMT, CASE_CLAUSE, GUARD,
+    OR_PAT, AS_PAT, LITERAL_PAT, RANGE_PAT, PIN_PAT, VALUE_PAT, CAPTURE_PAT, GROUP_PAT,
+    LIST_PAT, TUPLE_PAT, STAR_PAT, MAPPING_PAT, KEY_PAT, REST_PAT, CLASS_PAT, KEYWORD_PAT,
 }
 
 impl SyntaxKind {
@@ -69,7 +73,7 @@ impl SyntaxKind {
 
     /// Hard keywords and soft keywords the parser has re-tagged.
     pub fn is_keyword(self) -> bool {
-        (SyntaxKind::AND_KW..=SyntaxKind::WITH_KW).contains(&self)
+        (SyntaxKind::AND_KW..=SyntaxKind::CASE_KW).contains(&self)
     }
 
     /// Hard keywords only: the words that can never be names (RFC 0001 "Keywords").

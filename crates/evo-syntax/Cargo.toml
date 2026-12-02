@@ -1,6 +1,6 @@
 [package]
 name = "evo-syntax"
-description = "Lexer and lossless, error-tolerant parser for the Evolve language (RFC 0001)"
+description = "Lexer and lossless, error-tolerant parser for the Evolve language (RFC 0001, RFC 0007)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

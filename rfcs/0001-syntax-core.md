@@ -187,7 +187,7 @@ So `model = load(...)`, `population(size=64)`, and `agent.send(m)` are ordinary 
 
 **Clause keywords** are keywords only inside the block that defines them: `examples holdout score invariant strategy shadow benchmark simulate replay capabilities send reply timeout train evolve on`.
 
-**Reserved for later RFCs** (soft, no effect today): `match case type async await yield`.
+**Reserved for later RFCs** (soft, no effect today): `type async await yield`. `match` and `case` are specified by [RFC 0007](0007-patterns-and-recursion.md) (draft).
 
 ### Statements
 
@@ -382,7 +382,7 @@ Source: the [Python 3.16 language reference](https://docs.python.org/3.16/refere
 | `;` between statements | **Decline** | One line, one failure location |
 | Star imports | **Decline** | |
 | Relative and `lazy` imports (PEP 810) | **Defer** to the module-system RFC | |
-| `match`/`case` | **Defer** to its own RFC | It needs care: in Python, `case FOO:` captures instead of comparing |
+| `match`/`case` | **Defer** to [RFC 0007](0007-patterns-and-recursion.md) | It needs care: in Python, `case FOO:` captures instead of comparing |
 | `async`/`await`, `yield` | **Defer** to the concurrency RFC | Soft keywords mean deferring costs nothing |
 | `class`, `type X = …`, `def f[T]` | **Defer** to the types RFC (unresolved question 4) | |
 | `global`, `nonlocal`, `del` | **Defer** to the scoping semantics RFC | |

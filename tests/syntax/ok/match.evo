@@ -1,0 +1,45 @@
+# RFC 0007: the match statement, guards, tuple subjects, and soft keywords
+def handle(msg: dict) -> Reply:
+    match msg:
+        case {"type": "tool_call", "name": name, "args": args}:
+            return run_tool(name, args)
+        case {"type": "text", "content": text} if text:
+            return Reply.text(text)
+        case {"type": "error", **details}:
+            raise AgentError(details)
+        case _:
+            # a comment between cases
+            return Reply.ignore()
+
+def grade(score: int) -> str:
+    match score:
+        case 90..=100: return "A"
+        case 80..90:   return "B"
+        case _:        return "C"
+
+def compare(a, b):
+    match a, b:
+        case 0, _:
+            return "left zero"
+        case [x, *_], [y, *_] if x == y:
+            return "same head"
+        case n, m if (n if n else 0) > m:
+            return "bigger"
+        case *_,:
+            return "other"
+
+match (a, b):
+    case (0, 0): pass
+
+match inbox.next():
+    case Message(kind=:stop):
+        pass
+
+# `match` and `case` stay ordinary names everywhere else
+match = re.find(pattern, text)
+match(x, y)
+match[i]: int = 0
+match.groups()
+case = "upper"
+cases = [case for case in all_cases]
+x = match if case else none

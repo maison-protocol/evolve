@@ -1,7 +1,8 @@
 //! Lexer and lossless, error-tolerant parser for the Evolve language.
 //!
-//! Implements the draft of [RFC 0001](../../../rfcs/0001-syntax-core.md) and
-//! `spec/grammar.ebnf`. The tree is a rowan CST: `parse(src).syntax().to_string()`
+//! Implements the drafts of [RFC 0001](../../../rfcs/0001-syntax-core.md) and
+//! [RFC 0007](../../../rfcs/0007-patterns-and-recursion.md) (patterns, `match`,
+//! clause functions), as written in `spec/grammar.ebnf`. The tree is a rowan CST: `parse(src).syntax().to_string()`
 //! always reproduces `src` exactly, even when the source has errors, so evolved
 //! variants can be edited on the tree and printed back as readable code.
 //!
@@ -300,6 +301,105 @@ mod tests {
             .map(|t| t.kind)
             .collect();
         assert_eq!(kinds, [SyntaxKind::IDENT, SyntaxKind::SUPERSCRIPT]);
+    }
+
+    /// Node kinds of a subtree, nested, without tokens: `LIST_PAT(CAPTURE_PAT STAR_PAT)`.
+    fn kinds(node: &SyntaxNode) -> String {
+        let children: Vec<String> = node.children().map(|c| kinds(&c)).collect();
+        if children.is_empty() {
+            format!("{:?}", node.kind())
+        } else {
+            format!("{:?}({})", node.kind(), children.join(" "))
+        }
+    }
+
+    /// The tree shape of the pattern in `case <pat>: pass`.
+    fn pat(pattern: &str) -> String {
+        let src = format!("match s:\n    case {pattern}: pass\n");
+        let parse = parse(&src);
+        assert!(
+            parse.errors().is_empty(),
+            "{src}: {}",
+            parse.render_errors(&src)
+        );
+        let case = parse
+            .syntax()
+            .descendants()
+            .find(|n| n.kind() == SyntaxKind::CASE_CLAUSE)
+            .expect("a case clause");
+        kinds(&case.first_child().expect("a pattern"))
+    }
+
+    #[test]
+    fn pattern_shapes() {
+        assert_eq!(pat("_"), "CAPTURE_PAT");
+        assert_eq!(pat("-1"), "LITERAL_PAT");
+        assert_eq!(pat(":stop"), "LITERAL_PAT(SYMBOL)");
+        assert_eq!(pat("90..=100"), "RANGE_PAT");
+        assert_eq!(pat("^limit"), "PIN_PAT");
+        assert_eq!(pat("Color.red"), "VALUE_PAT");
+        assert_eq!(pat("[head, *tail]"), "LIST_PAT(CAPTURE_PAT STAR_PAT)");
+        assert_eq!(pat("(x)"), "GROUP_PAT(CAPTURE_PAT)");
+        assert_eq!(pat("(x,)"), "TUPLE_PAT(CAPTURE_PAT)");
+        assert_eq!(pat("a, *b"), "TUPLE_PAT(CAPTURE_PAT STAR_PAT)");
+        assert_eq!(
+            pat("{\"id\": i, **rest}"),
+            "MAPPING_PAT(KEY_PAT(LITERAL_PAT CAPTURE_PAT) REST_PAT)"
+        );
+        assert_eq!(pat("Order(id=i)"), "CLASS_PAT(KEYWORD_PAT(CAPTURE_PAT))");
+        assert_eq!(pat("0 | 1"), "OR_PAT(LITERAL_PAT LITERAL_PAT)");
+        // `as` binds looser than `|`, as in Python.
+        assert_eq!(
+            pat("[] | none as x"),
+            "AS_PAT(OR_PAT(LIST_PAT LITERAL_PAT))"
+        );
+    }
+
+    #[test]
+    fn match_and_case_are_soft_keywords() {
+        use SyntaxKind::*;
+        let src = "match x:\n    case 1: pass\nmatch = 1\nmatch(x)\nmatch[i]: int = 0\ncase = 2\n";
+        let parse = parse(src);
+        assert!(parse.errors().is_empty(), "{}", parse.render_errors(src));
+        let nodes: Vec<_> = parse.syntax().children().collect();
+        let kinds: Vec<_> = nodes.iter().map(|n| n.kind()).collect();
+        assert_eq!(
+            kinds,
+            [MATCH_STMT, ASSIGN_STMT, EXPR_STMT, ASSIGN_STMT, ASSIGN_STMT]
+        );
+        assert_eq!(nodes[0].first_token().map(|t| t.kind()), Some(MATCH_KW));
+        let case = nodes[0].descendants().find(|n| n.kind() == CASE_CLAUSE);
+        assert_eq!(
+            case.and_then(|c| c.first_token()).map(|t| t.kind()),
+            Some(CASE_KW)
+        );
+        assert_eq!(nodes[1].first_token().map(|t| t.kind()), Some(IDENT));
+    }
+
+    #[test]
+    fn clause_heads_hold_patterns_and_a_guard() {
+        let src = "def f([h, *t], acc: int) if acc > 0 -> int: return acc\n";
+        let parse = parse(src);
+        assert!(parse.errors().is_empty(), "{}", parse.render_errors(src));
+        let def = parse.syntax().first_child().unwrap();
+        let shape = kinds(&def);
+        assert!(
+            shape.starts_with(
+                "FN_DEF(PARAM_LIST(PARAM(LIST_PAT(CAPTURE_PAT STAR_PAT)) PARAM(TYPE_REF)) GUARD(BIN_EXPR(NAME_REF LITERAL)) RET_TYPE"
+            ),
+            "{shape}"
+        );
+    }
+
+    /// A guard is pipe-level, so `ok -> int` is a guard and a return type, not a lambda.
+    #[test]
+    fn guard_stops_before_the_return_arrow() {
+        use SyntaxKind::*;
+        let parse = parse("def f(x) if ok -> int: return x\n");
+        assert!(parse.errors().is_empty());
+        let def = parse.syntax().first_child().unwrap();
+        let children: Vec<_> = def.children().map(|n| n.kind()).collect();
+        assert_eq!(children, [PARAM_LIST, GUARD, RET_TYPE, BLOCK]);
     }
 
     #[test]

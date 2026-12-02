@@ -1,4 +1,4 @@
-//! RFC 0001 test plan: conformance corpus, error corpus, round-trip, and doc samples.
+//! RFC 0001 and RFC 0007 test plans: conformance corpus, error corpus, round-trip, and doc samples.
 
 use std::{
     collections::BTreeMap,

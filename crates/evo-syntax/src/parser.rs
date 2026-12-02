@@ -191,6 +191,22 @@ impl<'a> Parser<'a> {
         false
     }
 
+    /// True when the last token of the logical line is a `:` outside brackets.
+    /// Decides whether the soft keyword `match` starts a match statement (RFC 0007).
+    fn line_ends_in_block_colon(&self) -> bool {
+        let mut depth = 0usize;
+        let mut last = None;
+        for (_, kind) in self.rest_of_line() {
+            match kind {
+                L_PAREN | L_BRACK | L_BRACE => depth += 1,
+                R_PAREN | R_BRACK | R_BRACE => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            last = Some((kind, depth));
+        }
+        last == Some((COLON, 0))
+    }
+
     /// True when the `(` at the cursor closes on this line and a `:` follows it.
     fn paren_group_then_colon(&self) -> bool {
         let mut depth = 0usize;
@@ -355,6 +371,27 @@ impl<'a> Parser<'a> {
             IDENT if word == "with" && !decorated && self.line_has_block_colon() => {
                 self.with_stmt()
             }
+            // RFC 0007: `match` starts a statement only when its line ends in a block colon.
+            IDENT
+                if word == "match"
+                    && !decorated
+                    && !matches!(next, COLON | EQ | DOT)
+                    && self.line_ends_in_block_colon() =>
+            {
+                self.match_stmt()
+            }
+            IDENT
+                if word == "case"
+                    && !decorated
+                    && !matches!(next, COLON | EQ | DOT)
+                    && self.line_ends_in_block_colon() =>
+            {
+                self.error_line("`case` belongs inside a `match` block")
+            }
+            IDENT if word == "defp" && next == IDENT && self.nth(2) == L_PAREN => {
+                self.error("use `def`; a leading `_` makes a function private to its module");
+                self.fn_def(cp, FN_DEF);
+            }
             IDENT if word == "try" && next == COLON => {
                 self.error("`try` is Python spelling: use `attempt:`");
                 self.attempt_stmt();
@@ -422,6 +459,9 @@ impl<'a> Parser<'a> {
         self.bump(); // def
         self.expect(IDENT, "a function name");
         self.param_list();
+        if self.at(IF_KW) || self.at_contextual("when") {
+            self.guard(); // a guard makes the def a clause (RFC 0007)
+        }
         if self.at(ARROW) {
             self.start(RET_TYPE);
             self.bump();
@@ -457,8 +497,21 @@ impl<'a> Parser<'a> {
                     self.bump();
                     self.eat(IDENT); // bare `*`: the parameters after it are keyword-only
                     star = true;
-                } else {
+                } else if self.at(IDENT)
+                    && matches!(self.nth(1), COLON | EQ | COMMA | R_PAREN | NEWLINE | EOF)
+                {
+                    self.bump();
+                } else if !self.at_pattern_start() {
                     self.expect(IDENT, "a parameter name");
+                } else {
+                    // A pattern parameter makes the def a clause (RFC 0007).
+                    self.pattern();
+                    if self.eat(COLON) {
+                        self.type_expr();
+                    }
+                    if self.at(EQ) {
+                        self.error("a pattern parameter takes no default");
+                    }
                 }
                 if self.eat(COLON) {
                     self.type_expr();
@@ -710,6 +763,366 @@ impl<'a> Parser<'a> {
             self.finish();
         }
         self.finish();
+    }
+
+    /// `match subject: NEWLINE INDENT case_clause+ DEDENT` (RFC 0007).
+    fn match_stmt(&mut self) {
+        self.start(MATCH_STMT);
+        self.bump_remap(MATCH_KW);
+        self.expression_list();
+        self.expect(COLON, "`:`");
+        self.clause_block("a `case` clause", |p| {
+            if p.at_contextual("case") {
+                p.case_clause();
+            } else {
+                p.error_line("expected `case`: a `match` block holds only `case` clauses");
+            }
+        });
+        self.finish();
+    }
+
+    /// `case patterns [guard]: block`. Several patterns separated by commas form a tuple pattern.
+    fn case_clause(&mut self) {
+        self.start(CASE_CLAUSE);
+        self.bump_remap(CASE_KW);
+        let cp = self.checkpoint();
+        let mut stars = usize::from(self.star_pattern());
+        if self.at(COMMA) {
+            self.start_at(cp, TUPLE_PAT);
+            while self.eat(COMMA) {
+                if self.at_any(&[COLON, IF_KW]) || self.at_line_end() {
+                    break;
+                }
+                stars += usize::from(self.star_pattern());
+            }
+            self.finish();
+        } else if stars == 1 {
+            self.error("a starred pattern belongs inside a sequence: `[first, *rest]`");
+        }
+        if stars > 1 {
+            self.error("at most one rest pattern in a sequence");
+        }
+        if self.at(IF_KW) || self.at_contextual("when") {
+            self.guard();
+        }
+        self.expect(COLON, "`:`");
+        self.block();
+        self.finish();
+    }
+
+    /// `if pipe_expr`: pipe-level, like comprehension filters, so `->` and a
+    /// conditional expression need parentheses (RFC 0007).
+    fn guard(&mut self) {
+        self.start(GUARD);
+        if self.at(IDENT) {
+            self.error("use `if` for a guard");
+        }
+        self.bump(); // `if` (or `when`, already reported)
+        self.pipe_expr();
+        self.finish();
+    }
+
+    // ------------------------------------------------------------ patterns
+
+    /// `or_pattern ['as' NAME]`.
+    fn pattern(&mut self) {
+        let cp = self.checkpoint();
+        self.closed_pattern();
+        if self.at(PIPE) {
+            self.start_at(cp, OR_PAT);
+            while self.eat(PIPE) {
+                self.closed_pattern();
+            }
+            self.finish();
+        }
+        if self.at(AS_KW) {
+            self.start_at(cp, AS_PAT);
+            self.bump();
+            self.expect(IDENT, "a name after `as`");
+            self.finish();
+        }
+    }
+
+    /// `'*' NAME | pattern`. Returns true for a starred pattern.
+    fn star_pattern(&mut self) -> bool {
+        if self.at(STAR) {
+            self.start(STAR_PAT);
+            self.bump();
+            self.expect(IDENT, "a name after `*`");
+            self.finish();
+            true
+        } else {
+            self.pattern();
+            false
+        }
+    }
+
+    /// True when the current token can start a pattern.
+    fn at_pattern_start(&self) -> bool {
+        self.at_signed_number()
+            || self.at_symbol()
+            || self.at_any(&[
+                IDENT, STRING, FSTRING, TRUE_KW, FALSE_KW, NONE_KW, CARET, L_PAREN, L_BRACK,
+                L_BRACE,
+            ])
+    }
+
+    fn at_signed_number(&self) -> bool {
+        self.at(NUMBER) || (self.at(MINUS) && self.nth(1) == NUMBER)
+    }
+
+    fn signed_number(&mut self) {
+        self.eat(MINUS);
+        self.expect(NUMBER, "a number");
+    }
+
+    fn at_symbol(&self) -> bool {
+        self.at(COLON) && self.next_is_adjacent() && Self::is_name(self.nth(1))
+    }
+
+    fn symbol(&mut self) {
+        self.start(SYMBOL);
+        self.bump();
+        self.bump();
+        self.finish();
+    }
+
+    fn constant_pattern_error(&mut self) {
+        self.error("a pattern must be a constant; compare in a guard");
+    }
+
+    fn closed_pattern(&mut self) {
+        let cp = self.checkpoint();
+        match self.current() {
+            _ if self.at_signed_number() => {
+                self.signed_number();
+                if self.at_any(&[DOT2, DOT2EQ]) {
+                    self.bump();
+                    if self.at_signed_number() {
+                        self.signed_number();
+                    } else {
+                        self.error("a range pattern needs constant number bounds");
+                        if !self.at_any(&[COLON, COMMA, IF_KW, R_PAREN, R_BRACK, R_BRACE])
+                            && !self.at_line_end()
+                        {
+                            self.start(ERROR);
+                            self.unary();
+                            self.finish();
+                        }
+                    }
+                    self.start_at(cp, RANGE_PAT);
+                } else {
+                    self.start_at(cp, LITERAL_PAT);
+                }
+                self.finish();
+            }
+            STRING | TRUE_KW | FALSE_KW | NONE_KW => {
+                self.start(LITERAL_PAT);
+                self.bump();
+                self.finish();
+            }
+            IDENT if self.next_is_adjacent() && self.nth(1) == STRING => {
+                // Only the built-in raw and bytes macros are constants.
+                let builtin = matches!(self.current_text(), "r" | "b");
+                if !builtin {
+                    self.constant_pattern_error();
+                }
+                self.start(if builtin { LITERAL_PAT } else { ERROR });
+                self.bump();
+                self.bump();
+                self.finish();
+            }
+            FSTRING => {
+                self.constant_pattern_error();
+                self.start(ERROR);
+                self.bump();
+                self.finish();
+            }
+            _ if self.at_symbol() => {
+                self.start(LITERAL_PAT);
+                self.symbol();
+                self.finish();
+            }
+            CARET => {
+                self.start(PIN_PAT);
+                self.bump();
+                self.expect(IDENT, "a name to pin: `^name`");
+                self.finish();
+            }
+            IDENT => {
+                self.bump();
+                let mut dotted = false;
+                while self.at(DOT) && self.nth(1) == IDENT {
+                    self.bump();
+                    self.bump();
+                    dotted = true;
+                }
+                if self.at(L_PAREN) {
+                    self.start_at(cp, CLASS_PAT);
+                    self.class_args();
+                } else {
+                    self.start_at(cp, if dotted { VALUE_PAT } else { CAPTURE_PAT });
+                }
+                self.finish();
+            }
+            L_PAREN => self.paren_pattern(),
+            L_BRACK => self.list_pattern(),
+            L_BRACE => self.mapping_pattern(),
+            _ => {
+                self.error("expected a pattern");
+                let sync = [
+                    NEWLINE, EOF, DEDENT, INDENT, R_PAREN, R_BRACK, R_BRACE, COMMA, COLON, IF_KW,
+                ];
+                if !self.at_any(&sync) {
+                    self.start(ERROR);
+                    self.bump();
+                    self.finish();
+                }
+                return;
+            }
+        }
+        // `case a + 1:`, `case x * 2:`: operators have no meaning in a pattern.
+        if self.at_any(&[
+            PLUS, MINUS, STAR, SLASH, SLASH2, PERCENT, CARET, DOT, L_BRACK,
+        ]) {
+            self.constant_pattern_error();
+            self.start(ERROR);
+            self.bump();
+            if !self.at_any(&[COLON, COMMA, R_PAREN, R_BRACK, R_BRACE]) && !self.at_line_end() {
+                self.unary();
+            }
+            self.finish();
+        }
+    }
+
+    /// `T(field=pattern, ...)`: keyword sub-patterns only.
+    fn class_args(&mut self) {
+        self.bump(); // (
+        let mut reported = false;
+        while !self.at_any(&[R_PAREN, NEWLINE, EOF]) {
+            let before = self.pos;
+            if self.at(IDENT) && self.nth(1) == EQ {
+                self.start(KEYWORD_PAT);
+                self.bump();
+                self.bump();
+                self.pattern();
+                self.finish();
+            } else {
+                if !reported {
+                    self.error("name the fields: `Point(x=1, y=2)`");
+                    reported = true;
+                }
+                self.start(ERROR);
+                self.pattern();
+                self.finish();
+            }
+            if self.pos == before || !self.eat(COMMA) {
+                break;
+            }
+        }
+        self.expect(R_PAREN, "`,` or `)`");
+    }
+
+    /// `(p)` groups; `()`, `(p,)`, and `(a, b)` are tuple patterns.
+    fn paren_pattern(&mut self) {
+        let cp = self.checkpoint();
+        self.bump(); // (
+        let mut kind = TUPLE_PAT;
+        if !self.at(R_PAREN) {
+            let mut stars = usize::from(self.star_pattern());
+            if self.at(COMMA) {
+                while self.eat(COMMA) && !self.at(R_PAREN) {
+                    stars += usize::from(self.star_pattern());
+                }
+            } else {
+                kind = GROUP_PAT;
+                if stars == 1 {
+                    self.error("a starred pattern belongs inside a sequence: `(first, *rest)`");
+                }
+            }
+            if stars > 1 {
+                self.error("at most one rest pattern in a sequence");
+            }
+        }
+        self.expect(R_PAREN, "`)`");
+        self.start_at(cp, kind);
+        self.finish();
+    }
+
+    /// `[p, *rest, q]`: matches a list.
+    fn list_pattern(&mut self) {
+        self.start(LIST_PAT);
+        self.bump(); // [
+        let mut stars = 0;
+        while !self.at_any(&[R_BRACK, NEWLINE, EOF]) {
+            let before = self.pos;
+            if self.at(IDENT)
+                && self.nth(1) == PIPE
+                && self.nth(2) == IDENT
+                && self.nth(3) == R_BRACK
+            {
+                self.error("Elixir spelling: write `[head, *tail]`");
+            }
+            stars += usize::from(self.star_pattern());
+            if self.pos == before || !self.eat(COMMA) {
+                break;
+            }
+        }
+        if stars > 1 {
+            self.error("at most one rest pattern in a sequence");
+        }
+        self.expect(R_BRACK, "`,` or `]`");
+        self.finish();
+    }
+
+    /// `{key: pattern, ..., **rest}`: matches a dict that has at least those keys.
+    fn mapping_pattern(&mut self) {
+        self.start(MAPPING_PAT);
+        self.bump(); // {
+        let mut rest = false;
+        while !self.at_any(&[R_BRACE, NEWLINE, EOF]) {
+            let before = self.pos;
+            if rest {
+                self.error("`**rest` must come last in a mapping pattern");
+            }
+            if self.at(STAR2) {
+                self.start(REST_PAT);
+                self.bump();
+                if self.at_contextual("_") {
+                    self.error("extra keys are already ignored: drop `**_`");
+                }
+                self.expect(IDENT, "a name after `**`");
+                self.finish();
+                rest = true;
+            } else {
+                self.start(KEY_PAT);
+                self.key_pattern();
+                self.expect(COLON, "`:` after the key");
+                self.pattern();
+                self.finish();
+            }
+            if self.pos == before || !self.eat(COMMA) {
+                break;
+            }
+        }
+        self.expect(R_BRACE, "`,` or `}`");
+        self.finish();
+    }
+
+    /// A mapping key: a literal, a dotted name, or a pin.
+    fn key_pattern(&mut self) {
+        let dotted = self.at(IDENT) && self.nth(1) == DOT;
+        let literal = self.at_signed_number()
+            || self.at_symbol()
+            || self.at_any(&[STRING, TRUE_KW, FALSE_KW, NONE_KW, CARET]);
+        if dotted || literal {
+            self.closed_pattern();
+        } else {
+            self.error("a mapping key must be a literal, a dotted name, or `^name`");
+            self.start(ERROR);
+            self.closed_pattern();
+            self.finish();
+        }
     }
 
     fn with_stmt(&mut self) {

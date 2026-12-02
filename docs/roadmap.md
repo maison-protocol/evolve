@@ -70,7 +70,7 @@ Track B  ───[ Parser + interpreter ]──[ Data-native core ]─┘
 
 | Track A: Engine | Track B: Language |
 |---|---|
-| `evo-fossil`: append-only Lesson + lineage store (Parquet + SQLite index) | 🌱 `evo-syntax`: lexer + lossless CST (rowan), error-tolerant parser: **prototype done** against draft RFC 0001 revision 2 ([crate](../crates/evo-syntax/)) |
+| `evo-fossil`: append-only Lesson + lineage store (Parquet + SQLite index) | 🌱 `evo-syntax`: lexer + lossless CST (rowan), error-tolerant parser: **prototype done** against draft RFC 0001 revision 2 and draft RFC 0007 (patterns, `match`, clause functions) ([crate](../crates/evo-syntax/)) |
 | `evo-search`: fitness runner, **parametric** mutation, selection, seeds | Tree-walking interpreter: Python-like core (functions, classes, control flow, f-strings) |
 | `evo-engine` Python package (PyO3): `@gene`, `fitness`, `attempt/learn` context manager | `attempt / learn` with Lessons written to the same fossil store |
 | CLI: `evo lessons`, `evo lineage`, `evo evolve`, `evo revert` | `evo run`, `evo repl` |

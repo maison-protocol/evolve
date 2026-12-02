@@ -1,0 +1,22 @@
+match xs:
+    case [*a, *b]:
+        pass
+    case {"k": v, **_}:
+        pass
+    case {**rest, "k": v}:
+        pass
+    case *rest:
+        pass
+
+case x:
+    pass
+
+def f([] = [], acc):
+    return acc
+
+# expect: 2:17: at most one rest pattern in a sequence
+# expect: 4:21: extra keys are already ignored: drop `**_`
+# expect: 6:19: `**rest` must come last in a mapping pattern
+# expect: 8:15: a starred pattern belongs inside a sequence: `[first, *rest]`
+# expect: 11:1: `case` belongs inside a `match` block
+# expect: 14:10: a pattern parameter takes no default

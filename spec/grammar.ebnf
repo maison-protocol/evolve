@@ -1,4 +1,5 @@
 # Evolve core grammar: RFC 0001 (core syntax), revision 2.
+# Extended by RFC 0007 (draft): patterns, match, clause functions, guards.
 #
 # Notation follows the Python 3.16 reference ("Notation" and "Full Grammar specification"):
 #
@@ -65,14 +66,19 @@ dotted_name:     '.'.NAME+
 compound_stmt:
     | decorator* (func_def | gene_def | module_def | schema_def)
     | fitness_def
+    | match_stmt
     | if_stmt | for_stmt | while_stmt | attempt_stmt | with_stmt
                  # error: 'try' / 'except' / 'finally' -> "use attempt / learn / always"
                  # error: 'function f' / 'fn f' / 'func f' -> "use def"
 
 decorator:       '@' expression NEWLINE                  # any expression (PEP 614)
 
-func_def:        'def' NAME '(' [params] ')' ['->' type] ':' block
-gene_def:        "gene" 'def' NAME '(' [params] ')' ['->' type] ':' block
+func_def:        'def' NAME '(' [params] ')' [guard] ['->' type] ':' block
+gene_def:        "gene" 'def' NAME '(' [params] ')' [guard] ['->' type] ':' block
+                 # a pattern parameter or a guard makes the def a clause (RFC 0007)
+                 # error: 'defp' NAME -> "use def; a leading _ makes a function private to its module"
+guard:           'if' pipe_expr                          # conditional needs parentheses here
+                 # error: 'when' after ')' or after a case pattern -> "use if for a guard"
 module_def:      "module" NAME ['(' [params] ')'] ':' block
 schema_def:      "schema" NAME ':' NEWLINE INDENT (field_decl | invariant_clause)+ DEDENT
 field_decl:      NAME ':' type ['=' expression] NEWLINE
@@ -81,7 +87,8 @@ params:          ','.param_item+ [',']
 param_item:
     | '**' param                                         # must be last
     | '*' [param]                                        # after it: keyword-only; at most one
-    | param
+    | param &(',' | ')')
+    | pattern [':' type]                                 # pattern parameter: positional, no default (RFC 0007)
 param:           NAME [':' type] ['=' expression]        # defaults are evaluated at every call
 
 if_stmt:         'if' expression ':' block ('elif' expression ':' block)* ['else' ':' block]
@@ -100,6 +107,13 @@ with_stmt:                                               # "with" is a keyword o
 with_item:       expression ['as' star_target]
 
 block:           NEWLINE INDENT statement+ DEDENT | simple_stmt NEWLINE
+
+match_stmt:      "match" expression_list ':' NEWLINE INDENT case_block+ DEDENT
+                 # "match" is a keyword only at statement start when the logical line ends in ':'
+                 # outside brackets: match = f(x), match(x) and match[i]: int = 0 stay ordinary code
+case_block:      "case" ','.star_pattern+ [','] [guard] ':' block
+                 # one pattern without a comma is that pattern; otherwise a tuple pattern: case 0, _:
+                 # "case" is a keyword only at the start of a line directly inside a match block
 
 # ================================================================== types ====
 
@@ -188,6 +202,50 @@ evolvable:       '~' arith ['in' range_expr [NAME]]      # NAME: scale hint, e.g
 unit_suffix:     unit_atom (('*' | '/') unit_atom)*      # only after a NUMBER and a space (RFC 0005)
 unit_atom:       NAME ['^' NUMBER | SUPERSCRIPT]
 
+# =============================================================== patterns ====
+#                                                                  RFC 0007
+pattern:         or_pattern ['as' NAME]
+or_pattern:      '|'.closed_pattern+                     # every alternative binds the same names
+                 # error: '[' NAME '|' NAME ']' -> "Elixir spelling: write [head, *tail]"
+closed_pattern:
+    | range_pattern
+    | literal_pattern
+    | '^' NAME                                           # pin: compare with the bound value
+    | class_pattern
+    | value_pattern
+    | capture_pattern
+    | group_pattern
+    | sequence_pattern
+    | mapping_pattern
+                 # error: FSTRING, a user string macro, a call, or an operator other than unary '-'
+                 #        -> "a pattern must be a constant; compare in a guard"
+
+literal_pattern: signed_number | string_pattern | 'true' | 'false' | 'none' | SYMBOL
+signed_number:   ['-'] NUMBER
+string_pattern:  STRING | ("r" | "b") STRING             # the built-in raw and bytes macros only
+range_pattern:   signed_number ('..' | '..=') signed_number
+value_pattern:   NAME ('.' NAME)+ !'('                   # compares with ==, never binds
+capture_pattern: NAME !('.' | '(')                       # binds; '_' binds nothing
+group_pattern:   '(' pattern ')'
+
+sequence_pattern:
+    | '[' [','.star_pattern+ [',']] ']'                  # matches a list
+    | '(' ')'                                            # matches the empty tuple
+    | '(' star_pattern ',' [','.star_pattern+ [',']] ')' # matches a tuple; needs a comma
+star_pattern:    '*' NAME | pattern                      # at most one '*' per sequence; '*_' discards
+                 # error: a second '*' in one sequence -> "at most one rest pattern"
+
+mapping_pattern:                                         # subset match: {} matches every dict
+    | '{' '}'
+    | '{' ','.key_pattern+ [',' '**' NAME] [','] '}'
+    | '{' '**' NAME [','] '}'
+                 # error: '**' '_' -> "extra keys are already ignored"
+key_pattern:     (literal_pattern | value_pattern | '^' NAME) ':' pattern
+
+class_pattern:   dotted_name '(' [','.keyword_pattern+ [',']] ')'   # T() alone is a type test
+                 # error: a positional sub-pattern -> "name the fields: Point(x=1, y=2)"
+keyword_pattern: NAME '=' pattern
+
 # ============================================= evolution blocks (RFC 0003) ====
 
 fitness_def:     "fitness" NAME ':' NEWLINE INDENT fitness_clause+ DEDENT
@@ -213,8 +271,8 @@ invariant_clause: "invariant" expression NEWLINE
 #           and as assert attempt always break continue def elif else false for from if
 #           import in is learn none not or pass raise remember return true while
 # Soft keywords
-#           gene fitness module schema with, and clause words inside their blocks; reserved for
-#           later RFCs: model agent protocol society app population species pipeline match case
+#           gene fitness module schema with match case, and clause words inside their blocks;
+#           reserved for later RFCs: model agent protocol society app population species pipeline
 #           type async await yield
 # NUMBER    decimal | 0x hex | 0o octal | 0b binary, '_' only between digits, no leading zeros;
 #           one '_' may also follow 0x/0o/0b; floats need digits on both sides of '.',
